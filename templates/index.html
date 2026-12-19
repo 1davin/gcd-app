@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPB Euclidean: Iteratif vs Rekursif</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#18212b; --muted:#5d6b7a; --line:#dde2e8;
+  --iter:#1f5f9e; --rek:#c4551b; --ok:#1d7a4d; --err:#b3261e;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif}
+header{padding:32px 24px 8px;max-width:1080px;margin:0 auto}
+h1{font-size:1.7rem;margin:0 0 4px;font-weight:600;letter-spacing:-.01em}
+header p{margin:0;color:var(--muted);max-width:70ch}
+main{max-width:1080px;margin:0 auto;padding:16px 24px 64px;display:grid;gap:20px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px 22px}
+h2{font-size:1.05rem;margin:0 0 12px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+label.field{display:block;font-weight:500;font-size:.92rem;margin-bottom:6px}
+.hint{color:var(--muted);font-size:.85rem;margin-top:4px}
+input[type=text],input[type=number]{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:6px;font:inherit;font-family:"IBM Plex Mono",monospace;font-size:.92rem}
+input:focus-visible,button:focus-visible{outline:2px solid var(--iter);outline-offset:2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{flex:1;padding:9px 10px;border:0;background:#fff;font:inherit;cursor:pointer;color:var(--muted)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.checks{display:flex;gap:18px;flex-wrap:wrap}
+.checks label{display:flex;gap:8px;align-items:center;cursor:pointer}
+.sw{width:11px;height:11px;border-radius:2px;display:inline-block}
+.run{margin-top:18px;padding:11px 22px;border:0;border-radius:6px;background:var(--iter);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.run:disabled{opacity:.55;cursor:wait}
+.presets{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.presets button{padding:4px 10px;border:1px solid var(--line);background:#fff;border-radius:999px;font:inherit;font-size:.82rem;cursor:pointer}
+#msg{margin-top:12px;font-size:.92rem}
+#msg.err{color:var(--err)} #msg.ok{color:var(--ok)}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+thead th{font-weight:600;background:#fafbfc}
+td.i{color:var(--iter)} td.r{color:var(--rek)}
+.scroll{overflow-x:auto}
+.chartbox{position:relative;height:380px}
+.empty{color:var(--muted);padding:18px 0}
+.tabs{margin-bottom:10px}
+.tabs .seg{display:inline-flex}
+code{font-family:"IBM Plex Mono",monospace;font-size:.88em;background:#eef1f4;padding:1px 5px;border-radius:4px}
+.explain p{margin:.4rem 0;max-width:80ch}
+.sample td,.sample th{font-size:.88rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>FPB (Algoritma Euclidean): Iteratif vs Rekursif</h1>
+  <p>Bandingkan running time dua cara menghitung FPB pada data nilai siswa
+     (StudentsPerformance.csv, {{ n_students }} siswa). Kelas kompleksitas teoretis:
+     <code>O(log(min(a, b)))</code>.</p>
+</header>
+
+<main>
+<section aria-labelledby="h-set">
+  <h2 id="h-set">Pengaturan</h2>
+  <div class="grid">
+    <div>
+      <label class="field">Sumber data</label>
+      <div class="seg" role="group" aria-label="Sumber data">
+        <button type="button" id="m-dataset" aria-pressed="true">Dataset siswa</button>
+        <button type="button" id="m-gabungan" aria-pressed="false">Gabungan nilai</button>
+        <button type="button" id="m-besar" aria-pressed="false">Fibonacci</button>
+      </div>
+      <p class="hint" id="mode-hint"></p>
+    </div>
+    <div>
+      <label class="field">Algoritma</label>
+      <div class="checks">
+        <label><input type="checkbox" id="a-iter" checked><span class="sw" style="background:var(--iter)"></span>Iteratif</label>
+        <label><input type="checkbox" id="a-rek" checked><span class="sw" style="background:var(--rek)"></span>Rekursif</label>
+      </div>
+      <p class="hint">Centang keduanya untuk membandingkan.</p>
+    </div>
+    <div>
+      <label class="field" for="sizes">Ukuran input (pisahkan dengan koma)</label>
+      <input type="text" id="sizes">
+      <div class="presets" id="presets"></div>
+    </div>
+    <div>
+      <label class="field" for="repeat">Pengulangan per ukuran</label>
+      <input type="number" id="repeat" value="7" min="1" max="30">
+      <p class="hint">Waktu yang dilaporkan adalah median dari beberapa kali jalan, agar tidak terganggu noise.</p>
+    </div>
+  </div>
+  <button class="run" id="run">Jalankan perbandingan</button>
+  <div id="msg" role="status"></div>
+</section>
+
+<section aria-labelledby="h-tab">
+  <h2 id="h-tab">Tabel running time</h2>
+  <div class="scroll" id="table-wrap"><p class="empty">Belum ada hasil. Atur input lalu jalankan perbandingan.</p></div>
+</section>
+
+<section aria-labelledby="h-chart">
+  <h2 id="h-chart">Grafik</h2>
+  <div class="tabs"><div class="seg" role="group" aria-label="Metrik grafik">
+    <button type="button" id="c-ms" aria-pressed="true">Running time (ms)</button>
+    <button type="button" id="c-steps" aria-pressed="false">Jumlah langkah (operasi mod)</button>
+  </div></div>
+  <div class="chartbox"><canvas id="chart" aria-label="Grafik running time"></canvas></div>
+</section>
+
+<section class="explain" aria-labelledby="h-info">
+  <h2 id="h-info">Cara membaca hasil</h2>
+  <p><b>Dataset siswa.</b> Tiap siswa menghasilkan dua pasangan nilai, (math, reading) dan (reading, writing). Ukuran input <i>n</i> = banyaknya siswa yang diproses. Jika <i>n</i> melebihi {{ n_students }}, data diulang. Karena nilai selalu ≤ 100, satu FPB hanya butuh beberapa langkah, sehingga total kerja tumbuh linear terhadap <i>n</i>.</p>
+  <p><b>Gabungan nilai.</b> Nilai math dari <i>n</i> siswa pertama ditempel menjadi satu bilangan <i>a</i> (contoh 72, 69, 90 menjadi 726990), dan nilai reading ditempel menjadi bilangan <i>b</i>. Hanya satu FPB yang dihitung, tetapi makin besar <i>n</i>, makin banyak digit <i>a</i> dan <i>b</i>. Jumlah langkah Euclid naik sebanding banyaknya digit, yaitu <code>log(min(a,b))</code>. Ini memperlihatkan kelas logaritmik memakai data dari dataset.</p>
+  <p><b>Fibonacci.</b> Dua bilangan Fibonacci berurutan adalah kasus terburuk Euclid. Ukuran input <i>k</i> adalah indeks Fibonacci; nilai bilangan tumbuh eksponensial, sehingga banyaknya langkah (≈ <i>k</i>) mengikuti <code>log(min(a,b))</code>. Ini kasus terburuk Euclid dan tidak memakai dataset.</p>
+  <p>Operasi dasar adalah modulo <code>a % b</code>. Kolom langkah menghitungnya secara pasti, jadi hasilnya tidak terpengaruh kecepatan komputer.</p>
+  <div class="scroll"><table class="sample" id="sample"><thead><tr><th>Siswa</th><th>Pasangan (a, b)</th><th>a</th><th>b</th><th>FPB</th><th>langkah</th></tr></thead><tbody></tbody></table></div>
+  <p class="hint">Lima siswa pertama dari dataset. Tiap siswa menghasilkan dua pasangan: a dan b diisi (math, reading) lalu (reading, writing).</p>
+</section>
+</main>
+
+<script>
+const C = {iteratif:'#1f5f9e', rekursif:'#c4551b'};
+const MODES = {
+  dataset:{hint:'Input = jumlah siswa yang diproses (maks 100000).', sizes:'1, 10, 50, 100, 500, 1000, 5000, 10000',
+           presets:[['Ringan','1, 10, 100, 1000'],['Sampai 10.000','1, 10, 50, 100, 500, 1000, 5000, 10000']]},
+  gabungan:{hint:'Input = jumlah siswa yang nilainya ditempel menjadi satu bilangan besar (maks 500).', sizes:'1, 5, 10, 25, 50, 100, 200, 500',
+           presets:[['Ringan','1, 5, 10, 50, 100'],['Sampai 500','1, 5, 10, 25, 50, 100, 200, 500']]},
+  besar:{hint:'Input = indeks Fibonacci k, kasus terburuk Euclid (maks 1500). Tidak memakai dataset.', sizes:'10, 50, 100, 200, 400, 800, 1200',
+         presets:[['Ringan','10, 50, 100, 200'],['Sampai 1200','10, 50, 100, 200, 400, 800, 1200']]}
+};
+let mode='dataset', metric='ms', last=null, chart=null;
+const $=id=>document.getElementById(id);
+
+function setMode(m){
+  mode=m;
+  $('m-dataset').setAttribute('aria-pressed', m==='dataset');
+  $('m-besar').setAttribute('aria-pressed', m==='besar');
+  $('m-gabungan').setAttribute('aria-pressed', m==='gabungan');
+  $('mode-hint').textContent=MODES[m].hint;
+  $('sizes').value=MODES[m].sizes;
+  $('presets').innerHTML='';
+  MODES[m].presets.forEach(([l,v])=>{
+    const b=document.createElement('button'); b.type='button'; b.textContent=l;
+    b.onclick=()=>{$('sizes').value=v}; $('presets').appendChild(b);
+  });
+}
+$('m-dataset').onclick=()=>setMode('dataset');
+$('m-besar').onclick=()=>setMode('besar');
+$('m-gabungan').onclick=()=>setMode('gabungan');
+$('c-ms').onclick=()=>{metric='ms';tabs();draw()};
+$('c-steps').onclick=()=>{metric='langkah';tabs();draw()};
+function tabs(){ $('c-ms').setAttribute('aria-pressed',metric==='ms'); $('c-steps').setAttribute('aria-pressed',metric==='langkah'); }
+
+function msg(t,cls){ const e=$('msg'); e.textContent=t; e.className=cls||''; }
+const fmt=(x,d=3)=>x.toLocaleString('id-ID',{maximumFractionDigits:d});
+
+$('run').onclick=async()=>{
+  const algos=[]; if($('a-iter').checked) algos.push('iteratif'); if($('a-rek').checked) algos.push('rekursif');
+  const sizes=$('sizes').value.split(',').map(s=>s.trim()).filter(Boolean).map(Number);
+  if(sizes.some(n=>!Number.isInteger(n))) return msg('Ukuran input harus angka bulat, dipisah koma.','err');
+  $('run').disabled=true; msg('Mengukur…');
+  try{
+    const r=await fetch('/api/benchmark',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({mode,algos,sizes,repeat:+$('repeat').value})});
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.error||'Terjadi kesalahan.');
+    last=d; table(); draw();
+    const okAll=d.rows.every(x=>x.konsisten!==false);
+    msg(algos.length===2 ? (okAll?'Selesai. Hasil FPB kedua algoritma identik.':'Peringatan: hasil FPB berbeda!') : 'Selesai.', okAll?'ok':'err');
+  }catch(e){ msg(e.message,'err'); }
+  $('run').disabled=false;
+};
+
+function table(){
+  const A=last.algos, two=A.length===2;
+  let h='<table><thead><tr><th>Ukuran input (n)</th><th>Pasangan dihitung</th>'+(last.mode!=='dataset'?'<th>Digit bilangan</th>':'');
+  A.forEach(a=>h+=`<th>${a} (ms)</th><th>${a} (langkah)</th>`);
+  if(two) h+='<th>rekursif / iteratif</th>';
+  h+='</tr></thead><tbody>';
+  last.rows.forEach(r=>{
+    h+=`<tr><td>${fmt(r.n,0)}</td><td>${fmt(r.pasangan,0)}</td>`+(last.mode!=='dataset'?`<td>${fmt(r.digit,0)}</td>`:'');
+    A.forEach(a=>h+=`<td class="${a==='iteratif'?'i':'r'}">${fmt(r[a].ms)}</td><td class="${a==='iteratif'?'i':'r'}">${fmt(r[a].langkah,0)}</td>`);
+    if(two) h+=`<td>${fmt(r.rekursif.ms/r.iteratif.ms,2)}×</td>`;
+    h+='</tr>';
+  });
+  $('table-wrap').innerHTML=h+'</tbody></table>';
+}
+
+function draw(){
+  if(!last) return;
+  if(chart) chart.destroy();
+  const ds=last.algos.map(a=>({label:a, data:last.rows.map(r=>r[a][metric]),
+    borderColor:C[a], backgroundColor:C[a], tension:.15, pointRadius:4}));
+  chart=new Chart($('chart'),{type:'line',data:{labels:last.rows.map(r=>r.n),datasets:ds},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,
+      scales:{x:{title:{display:true,text:{dataset:'Ukuran input n (jumlah siswa diproses)',gabungan:'Ukuran input n (jumlah siswa yang nilainya digabung)',besar:'Ukuran input k (indeks Fibonacci)'}[last.mode]}},
+              y:{beginAtZero:true,title:{display:true,text:metric==='ms'?'Waktu (ms)':'Jumlah operasi mod'}}},
+      plugins:{legend:{position:'bottom'}}}});
+}
+
+fetch('/api/contoh').then(r=>r.json()).then(d=>{
+  $('sample').querySelector('tbody').innerHTML=d.map(x=>`<tr><td>${x.siswa}</td><td>${x.pasangan}</td><td>${x.a}</td><td>${x.b}</td><td>${x.fpb}</td><td>${x.langkah}</td></tr>`).join('');
+});
+setMode('dataset');
+</script>
+</body>
+</html>
